@@ -1,0 +1,17 @@
+services:
+  moat:
+    build: .
+    image: moat:latest
+    container_name: moat
+    restart: unless-stopped        # поднимается сам после сбоя и перезагрузки сервера
+    env_file: .env
+    volumes:
+      - moat-data:/data            # база SQLite переживает пересборку контейнера
+    ports:
+      - "127.0.0.1:8000:8000"      # наружу — только через reverse proxy с HTTPS
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  moat-data:
