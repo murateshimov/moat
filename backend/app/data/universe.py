@@ -46,6 +46,19 @@ class Member:
     indices: set[str] = field(default_factory=set)
 
 
+def clean(v) -> str | None:
+    """Строка без пустых значений: pandas 3 отдаёт пропуски как NaN/NA даже после astype(str)."""
+    if v is None:
+        return None
+    try:
+        if pd.isna(v):
+            return None
+    except (TypeError, ValueError):
+        pass
+    s = str(v).strip()
+    return None if s.lower() in ("", "nan", "none", "<na>") else s
+
+
 def normalize_ticker(t: str) -> str:
     t = str(t).strip().upper()
     t = re.sub(r"\s+", "", t)
@@ -78,6 +91,8 @@ def parse_index_tables(html: str) -> pd.DataFrame:
             if best is None or len(t) > len(best[0]):
                 best = (t, sym, name, cols)
     if best is None:
+        found = [[str(c) for c in (t.columns if not isinstance(t.columns, pd.MultiIndex) else t.columns.get_level_values(-1))][:6] + [f"rows={len(t)}"] for t in tables[:8]]
+        log.warning("Колонки таблиц на странице: %s", found)
         raise ValueError("Таблица состава индекса не найдена")
     t, sym, name, cols = best
     sector = _pick(cols, r"gics sector", r"sector", r"industry")
@@ -136,20 +151,26 @@ def build_universe(codes: list[str], client: httpx.Client | None = None) -> dict
                 continue
             log.info("%s: %d компаний", code, len(df))
             for row in df.itertuples(index=False):
-                m = members.get(row.ticker)
+                ticker = clean(row.ticker)
+                if not ticker:
+                    continue
+                m = members.get(ticker)
                 if m is None:
-                    m = members[row.ticker] = Member(ticker=row.ticker, name=row.name)
+                    m = members[ticker] = Member(ticker=ticker, name=clean(row.name) or ticker)
                 m.indices.add(code)
-                sector = getattr(row, "sector", None)
+                sector = clean(getattr(row, "sector", None))
                 # Сектор GICS из S&P-таблиц приоритетнее «Industry» из Dow
-                if sector and sector != "nan" and (not m.sector or code.startswith("SP")):
+                if sector and (not m.sector or code.startswith("SP")):
                     m.sector = sector
-                ind = getattr(row, "industry", None)
-                if ind and ind != "nan" and not m.industry:
+                ind = clean(getattr(row, "industry", None))
+                if ind and not m.industry:
                     m.industry = ind
                 cik = getattr(row, "cik", None)
-                if cik is not None and cik == cik and not m.cik:
-                    m.cik = int(cik)
+                try:
+                    if cik is not None and not pd.isna(cik) and not m.cik:
+                        m.cik = int(cik)
+                except (TypeError, ValueError):
+                    pass
     finally:
         if own:
             client.close()

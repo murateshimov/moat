@@ -109,3 +109,16 @@ def test_index_table_parsing():
     assert len(df) == 30
     assert df.iloc[0]["ticker"] == "T0-B"
     assert normalize_ticker(" brk.b ") == "BRK-B"
+
+
+def test_universe_handles_missing_values(monkeypatch):
+    import pandas as pd
+
+    from app.data import universe
+
+    df = pd.DataFrame({"ticker": ["AAA", "BBB", None], "name": ["Alpha", None, "Gamma"],
+                       "sector": [None, "Energy", "Energy"], "industry": [None, None, None], "cik": [1.0, float("nan"), 3.0]})
+    monkeypatch.setattr(universe, "fetch_index", lambda client, code: df)
+    m = universe.build_universe(["SP500"], client=object())
+    assert set(m) == {"AAA", "BBB"}
+    assert m["BBB"].name == "BBB" and m["AAA"].sector is None and m["AAA"].cik == 1 and m["BBB"].cik is None

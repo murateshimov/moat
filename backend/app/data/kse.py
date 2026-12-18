@@ -18,6 +18,8 @@ from datetime import date
 import httpx
 import pandas as pd
 
+from .universe import clean
+
 log = logging.getLogger(__name__)
 BASE = "https://www.kse.kg"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Moat personal investing app)", "Accept-Language": "ru"}
@@ -96,15 +98,15 @@ def parse_quotes(html: str) -> tuple[date | None, list[dict]]:
         i_bq = _col(cols, "покуп", "кол")
         i_bp = _col(cols, "покуп", "цена")
         for r in t.itertuples(index=False):
-            sym = str(r[i_sym]).strip()
+            sym = clean(r[i_sym]) or ""
             if not re.fullmatch(r"[A-Za-z0-9]{2,12}", sym):
                 continue
-            issuer, kind, cur = split_name(str(r[i_name]))
+            issuer, kind, cur = split_name(clean(r[i_name]) or sym)
             rows.append(
                 {
                     "symbol": sym,
-                    "isin": str(r[i_isin]).strip() if i_isin is not None else None,
-                    "name": str(r[i_name]).strip(),
+                    "isin": clean(r[i_isin]) if i_isin is not None else None,
+                    "name": clean(r[i_name]) or sym,
                     "issuer": issuer,
                     "kind": kind,
                     "currency": cur,
@@ -141,14 +143,14 @@ def parse_trades(html: str) -> tuple[date | None, list[dict]]:
         if i_qty is None:
             i_qty = _col(cols, "кол", "цб")
         for r in t.itertuples(index=False):
-            sym = str(r[i_sym]).strip()
+            sym = clean(r[i_sym]) or ""
             if not re.fullmatch(r"[A-Za-z0-9]{2,12}", sym):
                 continue
             rows.append(
                 {
                     "symbol": sym,
-                    "name": str(r[i_name]).strip() if i_name is not None else None,
-                    "isin": str(r[i_isin]).strip() if i_isin is not None else None,
+                    "name": clean(r[i_name]) if i_name is not None else None,
+                    "isin": clean(r[i_isin]) if i_isin is not None else None,
                     "max_price": parse_num(r[i_max]) if i_max is not None else None,
                     "min_price": parse_num(r[i_min]) if i_min is not None else None,
                     "volume": parse_num(r[i_vol]) if i_vol is not None else None,
