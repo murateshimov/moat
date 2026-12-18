@@ -125,6 +125,9 @@ class SecClient:
                 continue
             if r.status_code == 404:
                 return None
+            if r.status_code == 403:
+                # SEC отклоняет User-Agent без настоящего контакта — дальше пробовать бессмысленно
+                raise PermissionError("SEC вернул 403: укажите настоящий email в SEC_USER_AGENT")
             if r.status_code in (429, 503):
                 time.sleep(5 * (attempt + 1))
                 continue

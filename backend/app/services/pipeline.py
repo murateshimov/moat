@@ -160,6 +160,8 @@ def step_fundamentals(job: Job, force: bool = False) -> str:
                         c.shares_outstanding = shares
                     c.fundamentals_updated = utcnow()
                 ok += 1
+            except PermissionError:
+                raise
             except Exception as e:  # noqa: BLE001
                 fail += 1
                 log.warning("Отчётность %s: %s", ticker, e)

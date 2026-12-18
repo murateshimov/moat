@@ -72,7 +72,7 @@ def fetch_yfinance(tickers: list[str], period: str = "5y", chunk: int = 80) -> d
 def fetch_stooq(ticker: str, client: httpx.Client) -> list:
     sym = ticker.lower() if ticker.startswith("^") else ticker.lower() + ".us"
     try:
-        r = client.get(f"https://stooq.com/q/d/l/?s={sym}&i=d", timeout=20)
+        r = client.get(f"https://stooq.com/q/d/l/?s={sym}&i=d", timeout=6)
         if r.status_code != 200 or not r.text.startswith("Date"):
             return []
         df = pd.read_csv(io.StringIO(r.text), parse_dates=["Date"]).set_index("Date")
@@ -132,10 +132,17 @@ def fetch_prices(tickers: list[str], period: str = "5y") -> dict[str, list]:
         missing = [t for t in tickers if t not in out]
     if missing and len(missing) <= 300:
         log.info("Пробуем Stooq для %d тикеров", len(missing))
+        misses = 0
         with httpx.Client(headers={"User-Agent": "Mozilla/5.0"}) as c:
             for t in missing:
                 rows = fetch_stooq(t, c)
                 if rows:
                     out[t] = rows
+                    misses = 0
+                else:
+                    misses += 1
+                    if misses >= 8:  # Stooq не отвечает или требует ключ — не тратим время
+                        log.warning("Stooq не отдаёт данные, пропускаем оставшиеся %d тикеров", len(missing))
+                        break
                 time.sleep(0.3)
     return out
