@@ -42,13 +42,13 @@ def refresh() -> None:
     with session_scope() as s:
         n = s.scalar(select(func.count()).select_from(Company))
         kv = s.get(KV, "universe_at")
-        # v2: состав берётся только из таблиц constituents — старый список нужно перечитать
-        last = datetime.fromisoformat(kv.value["at"]) if kv and kv.value.get("v") == 2 else None
+        # v3: состав из таблиц constituents, с Nasdaq-100 и Dow — старый список нужно перечитать
+        last = datetime.fromisoformat(kv.value["at"]) if kv and kv.value.get("v") == 3 else None
     if n == 0 or last is None or datetime.now(timezone.utc) - last > timedelta(days=30):
         if pipeline.run_job("universe", pipeline.step_universe):
             with session_scope() as s:
                 row = s.get(KV, "universe_at") or KV(key="universe_at")
-                row.value = {"at": datetime.now(timezone.utc).isoformat(), "v": 2}
+                row.value = {"at": datetime.now(timezone.utc).isoformat(), "v": 3}
                 s.add(row)
 
     pipeline.run_job("fundamentals", pipeline.step_fundamentals)
