@@ -79,8 +79,9 @@ def _pick(cols: list[str], *patterns: str) -> str | None:
 
 def _is_changes_table(cols: list[str]) -> bool:
     """Таблицы истории изменений (Added/Removed, даты) — не состав индекса."""
-    joined = " ".join(cols).lower()
-    return any(w in joined for w in ("added", "removed", "reason", "effective date"))
+    low = [c.lower().strip() for c in cols]
+    # «Date added» в таблице состава — нормально; история изменений — это колонки Added/Removed
+    return any(c.startswith(("added", "removed", "reason")) or c == "effective date" for c in low)
 
 
 def parse_index_tables(html: str) -> pd.DataFrame:

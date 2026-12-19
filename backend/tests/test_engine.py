@@ -137,3 +137,9 @@ def test_index_parser_skips_changes_table():
     # без id — история изменений всё равно отбрасывается
     df2 = parse_index_tables(html.replace(" id='constituents'", ""))
     assert len(df2) == 40
+
+
+def test_index_parser_keeps_date_added_column():
+    rows = "".join(f"<tr><td>Co {i}</td><td>NYSE</td><td>T{i}</td><td>Industrials</td><td>2001-01-01</td></tr>" for i in range(30))
+    html = f"<table><tr><th>Company</th><th>Exchange</th><th>Symbol</th><th>Industry</th><th>Date added</th></tr>{rows}</table>"
+    assert len(parse_index_tables(html)) == 30
