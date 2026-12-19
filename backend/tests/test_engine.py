@@ -122,3 +122,18 @@ def test_universe_handles_missing_values(monkeypatch):
     m = universe.build_universe(["SP500"], client=object())
     assert set(m) == {"AAA", "BBB"}
     assert m["BBB"].name == "BBB" and m["AAA"].sector is None and m["AAA"].cik == 1 and m["BBB"].cik is None
+
+
+def test_index_parser_skips_changes_table():
+    cons = "".join(f"<tr><td>C{i}</td><td>Co {i}</td><td>Energy</td></tr>" for i in range(40))
+    chg = "".join(f"<tr><td>2020</td><td>A{i}</td><td>Add {i}</td><td>R{i}</td><td>Rem {i}</td></tr>" for i in range(80))
+    html = (
+        f"<table id='constituents'><tr><th>Symbol</th><th>Security</th><th>GICS Sector</th></tr>{cons}</table>"
+        "<table><tr><th rowspan=2>Date</th><th colspan=2>Added</th><th colspan=2>Removed</th></tr>"
+        f"<tr><th>Ticker</th><th>Security</th><th>Ticker</th><th>Security</th></tr>{chg}</table>"
+    )
+    df = parse_index_tables(html)
+    assert len(df) == 40 and df.iloc[0]["ticker"] == "C0"
+    # без id — история изменений всё равно отбрасывается
+    df2 = parse_index_tables(html.replace(" id='constituents'", ""))
+    assert len(df2) == 40

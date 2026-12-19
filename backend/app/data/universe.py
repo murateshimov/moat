@@ -77,21 +77,36 @@ def _pick(cols: list[str], *patterns: str) -> str | None:
     return None
 
 
+def _is_changes_table(cols: list[str]) -> bool:
+    """Таблицы истории изменений (Added/Removed, даты) — не состав индекса."""
+    joined = " ".join(cols).lower()
+    return any(w in joined for w in ("added", "removed", "reason", "effective date"))
+
+
 def parse_index_tables(html: str) -> pd.DataFrame:
     """Находит таблицу состава индекса на странице Wikipedia и приводит колонки."""
-    tables = pd.read_html(io.StringIO(html))
+    # 1) таблица с id="constituents" — так помечен состав на страницах индексов
+    try:
+        tables = pd.read_html(io.StringIO(html), attrs={"id": "constituents"}, flavor="lxml")
+    except ValueError:
+        tables = []
+    # 2) иначе — все таблицы, кроме истории изменений
+    if not tables:
+        tables = pd.read_html(io.StringIO(html), flavor="lxml")
     best = None
     for t in tables:
         if isinstance(t.columns, pd.MultiIndex):
             t.columns = [" ".join(str(x) for x in c if "Unnamed" not in str(x)).strip() for c in t.columns]
         cols = [str(c) for c in t.columns]
+        if _is_changes_table(cols):
+            continue
         sym = _pick(cols, r"symbol", r"ticker(\s*symbol)?")
         name = _pick(cols, r"security", r"company", r"name")
         if sym and name and len(t) >= 25:
             if best is None or len(t) > len(best[0]):
                 best = (t, sym, name, cols)
     if best is None:
-        found = [[str(c) for c in (t.columns if not isinstance(t.columns, pd.MultiIndex) else t.columns.get_level_values(-1))][:6] + [f"rows={len(t)}"] for t in tables[:8]]
+        found = [[str(c) for c in t.columns][:6] + [f"rows={len(t)}"] for t in tables[:8]]
         log.warning("Колонки таблиц на странице: %s", found)
         raise ValueError("Таблица состава индекса не найдена")
     t, sym, name, cols = best
